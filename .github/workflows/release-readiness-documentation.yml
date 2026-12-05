@@ -1,0 +1,28 @@
+name: Five-document release readiness
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "docs = structure; launch = verify recorded sign-off"
+        type: choice
+        options: [docs, launch]
+        default: launch
+        required: true
+permissions:
+  contents: read
+jobs:
+  documentation:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Check five documents
+        run: node scripts/check-release-readiness.mjs docs
+      - name: Check documented release approval (manual only)
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.mode == 'launch' }}
+        run: node scripts/check-release-readiness.mjs launch

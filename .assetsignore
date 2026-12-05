@@ -3,3 +3,8 @@
 backend/**
 node_modules/**
 README.md
+
+# Block security review documents and tooling from public static assets.
+docs/**
+scripts/**
+RESOURCE_BUDGETS.md
