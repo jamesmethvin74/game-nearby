@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "app": "LocalBleachersAR",
+  "approved": false,
+  "approver": "",
+  "approved_utc": "",
+  "production_commit": "",
+  "release_notes_url": "",
+  "evidence": {
+    "SECURITY_RULES": [],
+    "LOGIN_RULES": [],
+    "DATA_RULES": [],
+    "THREAT_MAP": [],
+    "LAUNCH_CHECKLIST": []
+  }
+}
