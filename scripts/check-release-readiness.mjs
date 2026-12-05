@@ -14,7 +14,7 @@ for (const key of names) {
   const file = path.join(root, key + ".md");
   if (!fs.existsSync(file)) { errors.push("Missing " + file); continue; }
   const body = fs.readFileSync(file, "utf8");
-  const expected = "# " + key.replaceAll("_", " ") + " — ";
+  const expected = "# " + key.toLowerCase().split("_").map(word => word[0].toUpperCase() + word.slice(1)).join(" ") + " — ";
   if (!body.startsWith(expected)) errors.push(key + ": incorrect heading");
   if (!/\*\*Status:\*\* (UNVERIFIED|VERIFIED|NOT APPROVED|APPROVED)\s*(?:\n|$)/.test(body)) errors.push(key + ": invalid status");
   if (!body.includes("## Evidence and gaps")) errors.push(key + ": missing evidence heading");
