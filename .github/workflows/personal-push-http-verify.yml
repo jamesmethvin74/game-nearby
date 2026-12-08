@@ -1,0 +1,29 @@
+name: Personal push HTTP verify
+on:
+  push:
+    branches: [preview/conway]
+    paths: ['.github/workflows/personal-push-http-verify.yml']
+permissions:
+  contents: read
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - name: Fetch production personal app and public notification key
+        run: |
+          set -eu
+          base=https://localbleachersar-sports-api.james-methvin74.workers.dev
+          curl -fsS --retry 5 --retry-all-errors --retry-delay 8 --max-time 15 "$base/api/v1/personal-push/key" -o /tmp/key.json
+          python3 -c 'import json,base64; x=json.load(open("/tmp/key.json")); k=x["publicKey"]; assert len(base64.urlsafe_b64decode(k+"="*((-len(k))%4)))==65; print("D1 singleton initialized; valid public P-256 key; paired="+str(x["paired"]))'
+          for path in /personal/ /personal/sw.js /personal/manifest.json; do
+            printf '%s ' "$path"
+            curl -fsS --max-time 15 -w 'HTTP %{http_code}\n' "$base$path" -o "/tmp/$(basename "$path").check"
+          done
+          grep -q 'Enable alerts' /tmp/personal.check
+          grep -q 'showNotification' /tmp/sw.js.check
+          python3 -c 'import json; d=json.load(open("/tmp/manifest.json.check")); assert d["scope"]=="/personal/"; print("App, push service worker, and manifest verified")'
+          for school in conway uca; do
+            curl -fsS --max-time 15 "$base/api/v1/schools/$school/schedule" -o /tmp/games.json
+            SCHOOL="$school" python3 -c 'import json,collections,os; d=json.load(open("/tmp/games.json")); c=collections.Counter((x["sport"],x["gender"]) for x in d["games"] if x["sport"] in ["football","basketball"]); assert c; print(os.environ["SCHOOL"],dict(c))'
+          done
