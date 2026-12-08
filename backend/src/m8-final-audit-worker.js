@@ -1,3 +1,4 @@
+import { personalPushFetch, runPersonalPush } from "./personal-push.js";
 import app from "./one-truth-worker.js";
 import { buildStatewideRecordTruthAudit } from "./m8-final-audit/record-truth-audit.js";
 import { finalizeRecordTruthAudit } from "./m8-final-audit/record-truth-audit-output.js";
@@ -334,6 +335,8 @@ async function runLivePipelineRepair(env) {
 
 export default {
   async fetch(request,env,ctx) {
+    const personal=await personalPushFetch(request,env);
+    if(personal)return personal;
     const url=new URL(request.url);
     const coverageView=request.method==="GET" && url.pathname==="/api/v1/coverage-report"
       ? url.searchParams.get("view")
@@ -386,6 +389,7 @@ export default {
     }
   },
   async scheduled(controller,env,ctx) {
+    ctx.waitUntil(runPersonalPush(controller,env,ctx,app).catch(e=>console.error("personal_push_daily_failed",e?.name||"Error")));
     return app.scheduled(controller,env,ctx);
   }
 };
