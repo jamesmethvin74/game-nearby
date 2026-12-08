@@ -51,16 +51,24 @@ export async function encryptPayload(device,payload){
  const cipher=new Uint8Array(await crypto.subtle.encrypt({name:"AES-GCM",iv:nonce,tagLength:128},aes,clear));
  return concat(salt,Uint8Array.of(0,0,16,0,65),sender,cipher);
 }
-async function send(device,payload){
+export async function send(device,payload,fetcher=fetch){
+ let stage="subscription";
+ try{
  if(!validSubscription({endpoint:device.endpoint,keys:{p256dh:device.p256dh,auth:device.auth}}))throw Error("invalid_subscription");
+ stage="signing_key";
  const key=await crypto.subtle.importKey("jwk",JSON.parse(device.private_jwk),{name:"ECDSA",namedCurve:"P-256"},false,["sign"]);
  const header=b64(bytes(JSON.stringify({typ:"JWT",alg:"ES256"})));
  const claims=b64(bytes(JSON.stringify({aud:"https://fcm.googleapis.com",exp:Math.floor(Date.now()/1000)+3600,sub:ORIGIN})));
  const unsigned=header+"."+claims;
+ stage="signing";
  const sig=b64(await crypto.subtle.sign({name:"ECDSA",hash:"SHA-256"},key,bytes(unsigned)));
+ stage="encryption";
  const body=await encryptPayload(device,payload);
- const res=await fetch(device.endpoint,{method:"POST",redirect:"error",headers:{Authorization:"vapid t="+unsigned+"."+sig+", k="+device.public_key,TTL:"3600",Urgency:"normal","Content-Encoding":"aes128gcm","Content-Type":"application/octet-stream"},body});
+ // Cloudflare compatibility date predates redirect:error. Never follow redirects with VAPID credentials.
+ stage="transport";
+ const res=await fetcher(device.endpoint,{method:"POST",redirect:"manual",headers:{Authorization:"vapid t="+unsigned+"."+sig+", k="+device.public_key,TTL:"3600",Urgency:"normal","Content-Encoding":"aes128gcm","Content-Type":"application/octet-stream"},body});
  return res.status;
+ }catch(e){console.error("personal_push_send_failed",stage,e?.name||"Error");throw new Error("push_"+stage+"_failed");}
 }
 async function clearEndpoint(db,d){await db.prepare("UPDATE personal_push_device SET endpoint=NULL,p256dh=NULL,auth=NULL WHERE id=1 AND endpoint=?").bind(d.endpoint).run();}
 export async function personalPushFetch(request,env){
@@ -91,7 +99,8 @@ export async function personalPushFetch(request,env){
    if(!d.endpoint)return json({error:"not_subscribed"},409);
    const now=Date.now(),r=await env.DB.prepare("UPDATE personal_push_device SET last_test_at=? WHERE id=1 AND (last_test_at IS NULL OR last_test_at<?)").bind(now,now-60000).run();
    if(r.meta.changes!==1)return json({error:"test_rate_limited"},429);
-   const status=await send(d,{title:"LocalBleachersAR",body:"Your game-day notifications are working!",tag:"personal-test"});
+   let status;
+   try{status=await send(d,{title:"LocalBleachersAR",body:"Your game-day notifications are working!",tag:"personal-test"});}catch(e){return json({error:/^push_(subscription|signing_key|signing|encryption|transport)_failed$/.test(e.message)?e.message:"push_delivery_failed"},502);}
    if(status===404||status===410)await clearEndpoint(env.DB,d);
    return status>=200&&status<300?json({ok:true,pushStatus:status}):json({error:"push_rejected",pushStatus:status},502);
   }

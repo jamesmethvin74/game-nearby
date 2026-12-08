@@ -1,5 +1,5 @@
-import { personalPushFetch, runPersonalPush } from "./personal-push.js";
 import app from "./one-truth-worker.js";
+import { personalPushFetch, runPersonalPush } from "./personal-push.js";
 import { buildStatewideRecordTruthAudit } from "./m8-final-audit/record-truth-audit.js";
 import { finalizeRecordTruthAudit } from "./m8-final-audit/record-truth-audit-output.js";
 import { buildM8CompletenessReport } from "./m8-final-audit/m8-completeness-report.js";
