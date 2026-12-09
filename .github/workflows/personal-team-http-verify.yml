@@ -1,0 +1,50 @@
+name: Personal team HTTP verify
+on:
+  push:
+    branches: [preview/conway-teams]
+    paths: ['.github/workflows/personal-team-http-verify.yml']
+permissions:
+  contents: read
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - name: Verify preview and six existing team standings
+        run: |
+          set -eu
+          python3 - <<'PY'
+          import urllib.request, urllib.parse, json, time
+          preview='https://preview-conway-teams-localbleachersar-ops-bridge.james-methvin74.workers.dev/personal/'
+          api='https://localbleachersar-sports-api.james-methvin74.workers.dev'
+          def read(url, accept='application/json'):
+              req=urllib.request.Request(url,headers={'Accept':accept,'Origin':'https://preview-conway-teams-localbleachersar-ops-bridge.james-methvin74.workers.dev'})
+              with urllib.request.urlopen(req,timeout=20) as res:
+                  return res.read().decode(),res.headers
+          for attempt in range(8):
+              try:
+                  html,_=read(preview,'text/html')
+                  assert 'Played in Conway' in html and 'team-dialog' in html and 'Preview only' in html
+                  print('Preview HTML verified')
+                  break
+              except Exception as e:
+                  if attempt==7: raise
+                  time.sleep(5)
+          for school,wanted in [('conway',[('football','boys'),('basketball','boys'),('basketball','girls')]),('uca',[('football','men'),('basketball','men'),('basketball','women')])]:
+              raw,h=read(api+'/api/v1/schools/'+school+'/schedule')
+              assert h.get('Access-Control-Allow-Origin')=='*'
+              data=json.loads(raw)
+              for sport,gender in wanted:
+                  games=[g for g in data['games'] if g['sport']==sport and g['gender']==gender]
+                  status=next((s for s in data.get('team_statuses',[]) if s['sport']==sport and s['gender']==gender),None)
+                  print(school,sport,gender,'games',len(games),'finals',sum(g.get('status')=='FINAL' for g in games),'record',status.get('overall_record') if status else None)
+                  if not status or not status.get('conference_id'):
+                      print('  conference metadata missing'); continue
+                  q=urllib.parse.urlencode({'sport':sport,'conference':status['conference_id']})
+                  try:
+                      raw,h=read(api+'/api/v1/standings?'+q)
+                      table=json.loads(raw).get('standings',[])
+                      print('  conference',status['conference_id'],'rows',len(table),'team present',any(r.get('team_id')==status['team_id'] for r in table),'CORS',h.get('Access-Control-Allow-Origin'))
+                  except Exception as e:
+                      print('  standings unavailable:',type(e).__name__,str(e)[:150])
+          PY
