@@ -1,0 +1,23 @@
+name: Personal release HTTP check
+on:
+  push:
+    branches: [preview/conway-teams]
+    paths: ['.github/workflows/personal-release-http-check.yml']
+permissions:
+  contents: read
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Verify production HTML
+        run: |
+          set -eu
+          for attempt in $(seq 1 12); do
+            if curl -fsS --max-time 10 https://localbleachersar-sports-api.james-methvin74.workers.dev/personal/ -o /tmp/personal.html && grep -q 'Played in Conway' /tmp/personal.html && grep -q 'id="team-dialog"' /tmp/personal.html && grep -q 'personal-device-owner-v1' /tmp/personal.html; then
+              echo "Production personal app verified: location filter, team details and notification registration present"
+              exit 0
+            fi
+            sleep 5
+          done
+          exit 1
