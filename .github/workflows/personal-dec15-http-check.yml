@@ -1,0 +1,35 @@
+name: Personal December 15 HTTP check
+on:
+  push:
+    branches: [preview/conway-teams]
+    paths: ['.github/workflows/personal-dec15-http-check.yml']
+permissions:
+  contents: read
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Read current public schedules and pairing flag only
+        run: |
+          set -eu
+          base=https://localbleachersar-sports-api.james-methvin74.workers.dev
+          for school in conway uca; do
+            curl -fsS --max-time 20 "$base/api/v1/schools/$school/schedule" -o /tmp/$school.json
+          done
+          curl -fsS --max-time 10 "$base/api/v1/personal-push/key" -o /tmp/key.json
+          python3 - <<'PY'
+          import json,datetime,zoneinfo
+          print('Paired:',json.load(open('/tmp/key.json')).get('paired'))
+          tz=zoneinfo.ZoneInfo('America/Chicago')
+          for school in ['conway','uca']:
+              d=json.load(open('/tmp/'+school+'.json'))
+              print(school,'total rows',len(d['games']))
+              for g in d['games']:
+                  if g.get('sport') not in ['basketball','football']:continue
+                  dt=g.get('scheduled_at') or g.get('canonical_scheduled_at')
+                  if not dt:continue
+                  day=datetime.datetime.fromisoformat(dt.replace('Z','+00:00')).astimezone(tz).date().isoformat()
+                  if '2026-12-14'<=day<='2026-12-17':
+                      print(day,json.dumps({k:g.get(k) for k in ['sport','gender','opponent','scheduled_at','venue','city','venue_city','home_away','status','canonical_event_id','latitude','longitude']}))
+          PY
